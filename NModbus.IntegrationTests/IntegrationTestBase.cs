@@ -101,6 +101,27 @@ namespace Modbus.IntegrationTests
             }
         }
 
+        protected async Task TestAsync(Func<Task<IModbusMaster>> createMaster, Func<IntegrationTestContext, Task> test)
+        {
+            using (var cancellationTokenSource = new CancellationTokenSource())
+            using (var slaveNetwork = await CreateSlaveNetworkAsync())
+            using (var listenTask = Task.Factory.StartNew(async () => await slaveNetwork.ListenAsync(cancellationTokenSource.Token), TaskCreationOptions.LongRunning))
+            using (var master = await createMaster())
+            {
+                //Create some context
+                var context = new IntegrationTestContext(master, slaveNetwork);
+
+                //Performt the test
+                await test(context);
+
+                //Cancel the listenTask
+                cancellationTokenSource.Cancel();
+
+                //Wait for the listenTask to complete
+                await listenTask;
+            }
+        }
+
         protected abstract Task<IModbusSlaveNetwork> CreateSlaveNetworkAsync();
 
         protected abstract Task<IModbusMaster> CreateMasterAsync();
